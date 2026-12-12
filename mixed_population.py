@@ -1,36 +1,36 @@
 # - Importing the relevant modules - #
 import touchsim as ts
-import touchsim.transduction as tr
 import numpy as np
 import scipy.stats as stats
 import matplotlib.pyplot as plt
 import pandas as pd
 
-
+# - Seeding noise for higher reproducability across trials - #
 np.random.seed(42)
 
+# - Parameters for Simulation. Parameters are set by a collaborator's experiement on human participants - #
 n_trials = 10
-
 noise_multipliers = [0, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0]
 sig_ratios = 0.7
-
 stimulus_frequencies = [30, 80, 130, 180, 230, 250]
 band_pass = [0.1, 500]
-
 stimulus_radius = 4 
 trial_duration = 0.5
 ramp_duration = 0.2
 sample_rate = 5000
 
+# - Creating Target Afferent Population - #
 a = ts.affpop_hand(region='D2d')
+
+# -  Threshold Estimation Algorithms - #
 thresholds = {}
 threshold_search_trials = 10
 spike_count_threshold = 20
 
 def count_spikes(response):
-        return sum(len(sp) for sp in response.spikes)
+        return sum(len(sp) for sp in response.spikes) # Helper function designed to count the number of spikes during stimulation. Responses are stored as an array, so this looks at the total number of spikes across the total length of the repsonse array.
 
-
+# - Helper Function that conducts a binary search algorithm to detect the baseline thresholds for both sinusoidal noise and for Gaussian white noise - #
 def find_threshold(make_stim, n_trials, spike_criterion,
                    min_amp=1e-7, max_amp=1.0, rel_tol=0.01):
     """Bisection search for the amplitude at which
@@ -77,11 +77,14 @@ noise_base = find_threshold(
 )
 print(f"  Noise Baseline: {noise_base:.6f} mm")
 
+# - Creating keys so that important results can be stored for future analysis - #
 accuracy_results = {}
 d_prime_results = {}
 optimal_noise = {}
 best_accuracy = {}
 
+# Yes-No experimental paradigm. An observer undergoes either the signal + noise condition, where noise is superimposed onto a subthreshold signal, or a noise condition (no signal) - #
+# False alarm if signal detection (set by spike count threshold) occurs in noise condition, hit if this occurs in the signal + noise condition #
 print("\nStarting Population-Coded Simulation...\n")
 for frequency in stimulus_frequencies:
     sig_amp = thresholds[frequency] * sig_ratios
@@ -94,17 +97,20 @@ for frequency in stimulus_frequencies:
                             len = trial_duration, ramp_len = ramp_duration
                             ) 
     for mult in noise_multipliers:
+        
         noise_amp = noise_base * mult
         hits = 0
         false_alarms = 0
+
         for trial in range(n_trials):
+
             # Building noise stimulus for the signal + noise trial
             if noise_amp > 0:
                 noise_stim_sn = ts.stim_noise(amp = noise_amp, freq= band_pass, 
                                             pin_radius = stimulus_radius, 
                                             len = trial_duration, ramp_len = ramp_duration
                                             )
-                noise_trace_sn = noise_stim_sn.trace # Extracting the amplitude values over the course of the trial duration to allow noise to be applied to stimulus
+                noise_trace_sn = noise_stim_sn.trace 
             else:
                 noise_trace_sn = np.zeros(int(trial_duration * sample_rate))
             
@@ -115,7 +121,7 @@ for frequency in stimulus_frequencies:
                                     )
             if count_spikes(a.response(comb_stim)) >= target_threshold:
                 hits += 1
-            # Separate noise stimuli is generated for noise trial because it is desirable to have two sets of applied noise - follows in vivo procedure
+            
             if noise_amp > 0:
                 noise_stim_n = ts.stim_noise(amp = noise_amp, freq = band_pass, 
                                             pin_radius = stimulus_radius, 
