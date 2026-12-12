@@ -8,35 +8,35 @@ import pandas as pd
 # - Seeding noise for higher reproducability across trials - #
 np.random.seed(42)
 
+# - Parameters for Simulation. Parameters are set by a collaborator's experiement on human participants - #
 n_trials = 10
-
 noise_multipliers = [0, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0]
 sig_ratios = 0.7
-
 stimulus_frequencies = [30, 80, 130, 180, 230, 250]
 band_pass = [0.1, 500]
-
 stimulus_radius = 4 
 trial_duration = 0.5
 ramp_duration = 0.2
 sample_rate = 5000
 
+# - Creating afferent populations of varying densities. These values are based on the experent afferent density loss from young adult to older adult (x) - #
 afferent_densities = [1, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6]
 a = {}
 for afd in afferent_densities:
     a[afd] = ts.affpop_hand(region='D2d', density_multiplier = afd)
 
+# -  Threshold Estimation Algorithms - #
 thresholds = {}
 threshold_search_trials = 10
 spike_count_threshold = 20
 
 def count_spikes(response):
-        return sum(len(sp) for sp in response.spikes)
+        return sum(len(sp) for sp in response.spikes) # Helper function designed to count the number of spikes during stimulation. Responses are stored as an array, so this looks at the total number of spikes across the total length of the repsonse array
 
 threshold_search_trials = 100
 spike_count_threshold = 20
-thresholds = {}
 
+# - Helper Function that conducts a binary search algorithm to detect the baseline thresholds for both sinusoidal noise and for Gaussian white noise - #
 def find_threshold(make_stim, n_trials, spike_criterion,
                    min_amp=1e-7, max_amp=1.0, rel_tol=0.01):
     """Bisection search for the amplitude at which
@@ -55,7 +55,7 @@ def find_threshold(make_stim, n_trials, spike_criterion,
             max_amp = middle
         else:
             min_amp = middle
-    return max_amp
+    return max_amp # Absolute threshold
 
 # - Stimulus detection thresholds - #
 print("Calculating Biological Population Thresholds...")
@@ -84,6 +84,7 @@ for afd in afferent_densities:
     )
     print(f" {afd}x Afferent Density | Noise Baseline: {noise_base[afd]:.6f} mm")
 
+# - Creating keys so that important results can be stored for future analysis - #
 accuracy_results = {}
 d_prime_results = {}
 optimal_noise = {}
@@ -98,6 +99,9 @@ pc_ci_lower = {}
 pc_ci_upper = {}
 dprime_peak_se = {}
 
+
+# Yes-No experimental paradigm. An observer undergoes either the signal + noise condition, where noise is superimposed onto a subthreshold signal, or a noise condition (no signal) - #
+# False alarm if signal detection (set by spike count threshold) occurs in noise condition, hit if this occurs in the signal + noise condition #
 print("\nStarting Population-Coded Simulation...\n" + "="*50)
 for afd in afferent_densities:
     for frequency in stimulus_frequencies:
@@ -106,13 +110,13 @@ for afd in afferent_densities:
         optimal_noise[afd, frequency] = None
         best_accuracy[afd, frequency] = 0
         dprime_peak[afd,frequency] = -100
+        dprime_sum = []
 
+        # Stimulus created each time to mimic real-life conditions
         stim_sig = ts.stim_sine(amp = sig_amp, freq = frequency, 
                                 pin_radius = stimulus_radius, 
                                 len = trial_duration, ramp_len = ramp_duration
                                 ) 
-
-        dprime_sum = []  # moved above mult loop so it accumulates all 4 multipliers
 
         for mult in noise_multipliers:
             noise_amp = noise_base[afd] * mult
@@ -120,6 +124,7 @@ for afd in afferent_densities:
             false_alarms = 0
             trial_spikes_n = []
             trial_spikes_sn = []
+            
             for trial in range(n_trials):
                 if noise_amp > 0:
                     noise_stim_sn = ts.stim_noise(amp = noise_amp, freq= band_pass, 
@@ -128,7 +133,7 @@ for afd in afferent_densities:
                                                 )
                     noise_trace_sn = noise_stim_sn.trace
                 else:
-                    noise_trace_sn = np.zeros(int(trial_duration * sample_rate))
+                    noise_trace_sn = np.zeros(int(trial_duration * sample_rate)) 
                 
                 comb_stim = ts.Stimulus(trace = stim_sig.trace + noise_trace_sn, 
                                         location = stim_sig.location, 
@@ -153,6 +158,8 @@ for afd in afferent_densities:
                 if spikes_n >= target_threshold:
                     false_alarms += 1
                 trial_spikes_n.append(spikes_n)
+
+            # - Calculating and storing data for future analysis - #
             spike_sn_results[afd,frequency, mult] = np.mean(trial_spikes_sn)
             spike_n_results[afd, frequency, mult] = np.mean(trial_spikes_n)
             hit_rate = (hits + 0.5) / (n_trials + 1)
